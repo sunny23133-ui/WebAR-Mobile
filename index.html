@@ -38,11 +38,11 @@
 		<imagetarget id='pot_tracker' src='targets/pot.jpg'></imagetarget>
 		<imagetarget id='staff_card' src='targets/staff_card.png'></imagetarget>
 		<imagetarget id='hanging_scroll' src='targets/hanging scroll.jpg'></imagetarget>
-		<imagetarget id='stone_giant' src='targets/stman.png'></imagetarget>
+		<imagetarget id='stone_giant' src='targets/stman.png?v=3860bc4dcb58'></imagetarget>
 		<imagetarget id='native_gold' src='targets/stone1image.png'></imagetarget>
 		<imagetarget id='pyrite' src='targets/stone2image.png'></imagetarget>
 		<imagetarget id='enargite' src='targets/stone3image.png'></imagetarget>
-		<imagetarget id='fox' src='targets/fox.png'></imagetarget>
+		<imagetarget id='fox' src='targets/fox.png?v=994e665b0e3b'></imagetarget>
 
     <video id="webcam-video" muted autoplay playsinline style="width:1px;position:absolute"></video>
     <canvas id="video-canvas" style="width:100%; height:100%; object-fit:cover; position:absolute"></canvas>
@@ -198,7 +198,6 @@
                     if (window.unityInstance) window.unityInstance.SendMessage("ARCamera", "OnStartWebcamFail");
                 }
             }
-
             async function LoadWebcams(){
                 let camDevices = [];
                 // let backCams = [];
