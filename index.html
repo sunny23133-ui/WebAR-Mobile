@@ -6,6 +6,7 @@
     <title>Unity WebGL Player | My project</title>
     <link rel="stylesheet" href="TemplateData/style.css">
     <style>
+        #unity-canvas { touch-action: none; -webkit-user-select: none; user-select: none; }
         html{
             height: -webkit-fill-available;
         }
@@ -34,14 +35,14 @@
 </head>
 <body>
     <!--IMAGETARGETS-->
-		<imagetarget id='spoon' src='targets/spoon.jpg'></imagetarget>
-		<imagetarget id='pot_tracker' src='targets/pot.jpg'></imagetarget>
-		<imagetarget id='staff_card' src='targets/staff_card.png'></imagetarget>
-		<imagetarget id='hanging_scroll' src='targets/hanging scroll.jpg'></imagetarget>
+		<imagetarget id='spoon' src='targets/spoon.jpg?v=70724ff36a32'></imagetarget>
+		<imagetarget id='pot_tracker' src='targets/pot.jpg?v=10d9b0f84a36'></imagetarget>
+		<imagetarget id='staff_card' src='targets/staff_card.png?v=f705b478d757'></imagetarget>
+		<imagetarget id='hanging_scroll' src='targets/hanging scroll.jpg?v=890694100ab4'></imagetarget>
 		<imagetarget id='stone_giant' src='targets/stman.png?v=3860bc4dcb58'></imagetarget>
-		<imagetarget id='native_gold' src='targets/stone1image.png'></imagetarget>
-		<imagetarget id='pyrite' src='targets/stone2image.png'></imagetarget>
-		<imagetarget id='enargite' src='targets/stone3image.png'></imagetarget>
+		<imagetarget id='native_gold' src='targets/stone1image.png?v=82b22ea5582d'></imagetarget>
+		<imagetarget id='pyrite' src='targets/stone2image.png?v=670cc0770461'></imagetarget>
+		<imagetarget id='enargite' src='targets/stone3image.png?v=cee453c81775'></imagetarget>
 		<imagetarget id='fox' src='targets/fox.png?v=994e665b0e3b'></imagetarget>
 
     <video id="webcam-video" muted autoplay playsinline style="width:1px;position:absolute"></video>
@@ -81,7 +82,7 @@
     </div>
     <script src="arcamera.js" type="text/javascript"></script>
     <script src="itracker.js" type="text/javascript"></script>
-    <script src="Build/WebAR-Mobile.loader.js"></script>
+    <script src="Build/WebAR-Mobile.loader.js?v=d7a3ee7acf70"></script>
     <script>
             var initialize = async() =>{
                 var unityCanvas = document.querySelector("#unity-canvas");
@@ -127,9 +128,9 @@
                 
                 document.getElementById("startARDiv").style.display = "none";
                 createUnityInstance(document.querySelector("#unity-canvas"), {
-                    dataUrl: "Build/WebAR-Mobile.data.unityweb",
-                    frameworkUrl: "Build/WebAR-Mobile.framework.js.unityweb",
-                    codeUrl: "Build/WebAR-Mobile.wasm.unityweb",
+                    dataUrl: "Build/WebAR-Mobile.data.unityweb?v=808dd3d6b62b",
+                    frameworkUrl: "Build/WebAR-Mobile.framework.js.unityweb?v=f4b8b12459b3",
+                    codeUrl: "Build/WebAR-Mobile.wasm.unityweb?v=15909aa90e0f",
                     streamingAssetsUrl: "StreamingAssets",
                     companyName: "DefaultCompany",
                     productName: "My project",
