@@ -51,6 +51,7 @@
         <select id="chooseCamSel" style="display: none;" onchange="SelectCam()"></select>
         <p style="text-align: center; width:60vw;">請允許相機存取，以便掃描圖卡。</p>
         <button id="startARButton" onclick="StartAR()" style="display:none">允許相機並開始</button>
+        <button id="resetRoute" onclick="window.mineRoute.reset()" style="display:none;margin-top:16px">重新開始</button>
     </div>
     <div id="screenshotDiv" style="display: none;" class="ctaDiv">
         <div style="position:relative; background-color:white; padding:10px; box-shadow: 0 4px 8px 0 rgba(0, 0, 0, 0.3), 0 6px 20px 0 rgba(0, 0, 0, 0.25);">
@@ -84,6 +85,75 @@
     <script src="itracker.js" type="text/javascript"></script>
     <script src="Build/WebAR-Mobile.loader.js?v=d7a3ee7acf70"></script>
     <script>
+            // Save synchronously before Maps can background or discard this WebGL tab.
+            // Persist the unlocked destination only. Never store a visitor's location.
+            window.mineRoute = (function () {
+                const key = 'shenjinyu.route.v1:' + (window.location ? window.location.pathname : '/');
+                const names = ['', '', '四連棟', '黃金博物館', '黃金提煉', '金瓜石神社'];
+                function save(station) {
+                    const value = station ? JSON.stringify({ station: station, time: Date.now() }) : null;
+                    for (const name of ['localStorage', 'sessionStorage']) {
+                        try {
+                            if (value) window[name].setItem(key, value);
+                            else window[name].removeItem(key);
+                        } catch (_) { /* Private browsing may disable storage. */ }
+                    }
+                    try {
+                        const state = Object.assign({}, window.history.state);
+                        if (value) state[key] = value;
+                        else delete state[key];
+                        window.history.replaceState(state, '');
+                    } catch (_) {}
+                }
+                function read() {
+                    let newest = 0, station = 0;
+                    for (const name of ['localStorage', 'sessionStorage', 'history']) {
+                        try {
+                            const value = name === 'history' ? window.history.state[key] : window[name].getItem(key);
+                            const record = JSON.parse(value);
+                            if (!record || !Number.isInteger(record.station) || !names[record.station]) continue;
+                            const age = Date.now() - record.time;
+                            if (age >= 0 && age < 86400000 && record.time > newest) {
+                                station = record.station;
+                                newest = record.time;
+                            }
+                        } catch (_) {}
+                    }
+                    return station;
+                }
+                function display() {
+                    const station = read();
+                    document.getElementById("startARButton").textContent = station ? "繼續旅程・" + names[station] : "允許相機並開始";
+                    document.getElementById("resetRoute").style.display = station ? "block" : "none";
+                }
+                return { read:read, save:save, display:display, reset:function () {
+                    if (!window.confirm("清除這次旅程的進度，從第一章重新開始？")) return;
+                    save(0);
+                    display();
+                }};
+            })();
+            // A restored tab may keep Unity running while the OS has stopped the camera.
+            let restoringStream = false;
+            async function resumeMineCamera() {
+                if (document.hidden || !window.unityInstance || !window.webcamStream || restoringStream) return;
+                restoringStream = true;
+                try {
+                    const video = document.querySelector("#webcam-video");
+                    if (!window.webcamStream.getVideoTracks().some(track => track.readyState === "live")) {
+                        await StartWebcam();
+                    } else if (video.paused) {
+                        await video.play();
+                    }
+                } catch (err) {
+                    console.warn("Unable to resume camera", err);
+                } finally {
+                    restoringStream = false;
+                }
+            }
+            if (window.addEventListener) {
+                document.addEventListener("visibilitychange", resumeMineCamera);
+                window.addEventListener("pageshow", resumeMineCamera);
+            }
             var initialize = async() =>{
                 var unityCanvas = document.querySelector("#unity-canvas");
                 var videoCanvas = document.querySelector("#video-canvas");
@@ -107,6 +177,7 @@
                     console.warn("Use browser default camera",error);
                     document.getElementById("chooseCamSel").style.display = "none";
                 }
+                window.mineRoute.display();
                 document.getElementById("startARButton").style.display = "block";
                 window.permissionsGranted = await IsCameraPermissionGranted();
             }
@@ -128,9 +199,9 @@
                 
                 document.getElementById("startARDiv").style.display = "none";
                 createUnityInstance(document.querySelector("#unity-canvas"), {
-                    dataUrl: "Build/WebAR-Mobile.data.unityweb?v=a0c84cd51e98",
-                    frameworkUrl: "Build/WebAR-Mobile.framework.js.unityweb?v=949c32b0bd37",
-                    codeUrl: "Build/WebAR-Mobile.wasm.unityweb?v=ef18914eb00b",
+                    dataUrl: "Build/WebAR-Mobile.data.unityweb?v=71f7d075bbd2",
+                    frameworkUrl: "Build/WebAR-Mobile.framework.js.unityweb?v=b5d88ca3a907",
+                    codeUrl: "Build/WebAR-Mobile.wasm.unityweb?v=0733755ecb0a",
                     streamingAssetsUrl: "StreamingAssets",
                     companyName: "DefaultCompany",
                     productName: "My project",
