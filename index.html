@@ -32,6 +32,8 @@
             z-index: 99;
         }
     </style>
+    <link rel="stylesheet" href="shrine/placement.css?v=1">
+    <script defer src="shrine/placement.js?v=1"></script>
 </head>
 <body>
     <!--IMAGETARGETS-->
@@ -89,7 +91,7 @@
             // Persist the unlocked destination only. Never store a visitor's location.
             window.mineRoute = (function () {
                 const key = 'shenjinyu.route.v1:' + (window.location ? window.location.pathname : '/');
-                const names = ['', '', '四連棟', '黃金博物館', '黃金提煉', '金瓜石神社'];
+                const names = ['', '', '四連棟', '黃金博物館', '黃金提煉', '金瓜石神社', '神社觀賞'];
                 function save(station) {
                     const value = station ? JSON.stringify({ station: station, time: Date.now() }) : null;
                     for (const name of ['localStorage', 'sessionStorage']) {
@@ -135,12 +137,15 @@
             // A restored tab may keep Unity running while the OS has stopped the camera.
             let restoringStream = false;
             async function resumeMineCamera() {
-                if (document.hidden || !window.unityInstance || !window.webcamStream || restoringStream) return;
+                if (window.mineShrine && window.mineShrine.cameraBusy) return;
+                if (document.hidden || !window.unityInstance || restoringStream) return;
+                const shrine = !!(window.mineShrine && window.mineRoute.read() === 6);
+                if (!window.webcamStream && !shrine) return;
                 restoringStream = true;
                 try {
                     const video = document.querySelector("#webcam-video");
-                    if (!window.webcamStream.getVideoTracks().some(track => track.readyState === "live")) {
-                        await StartWebcam();
+                    if (!window.webcamStream || !window.webcamStream.getVideoTracks().some(track => track.readyState === "live")) {
+                        await StartWebcam(shrine);
                     } else if (video.paused) {
                         await video.play();
                     }
@@ -199,9 +204,9 @@
                 
                 document.getElementById("startARDiv").style.display = "none";
                 createUnityInstance(document.querySelector("#unity-canvas"), {
-                    dataUrl: "Build/WebAR-Mobile.data.unityweb?v=0d5a6b1f9a4d",
-                    frameworkUrl: "Build/WebAR-Mobile.framework.js.unityweb?v=ab55b63289b4",
-                    codeUrl: "Build/WebAR-Mobile.wasm.unityweb?v=e9e4dc4c4c13",
+                    dataUrl: "Build/WebAR-Mobile.data.unityweb?v=761b293da2ae",
+                    frameworkUrl: "Build/WebAR-Mobile.framework.js.unityweb?v=152132e4952a",
+                    codeUrl: "Build/WebAR-Mobile.wasm.unityweb?v=f0c6ae06a3c2",
                     streamingAssetsUrl: "StreamingAssets",
                     companyName: "DefaultCompany",
                     productName: "My project",
@@ -255,9 +260,15 @@
                 console.log("stopping camera");
                 window.webcamStream.getTracks().forEach(track => track.stop());    
             }
-            async function StartWebcam(){
+            async function StartWebcam(softFail = false){
+                if (window.mineShrine && window.mineShrine.cameraBusy) return;
                 try {
                     const stream = await navigator.mediaDevices.getUserMedia(window.WEBCAM_SETTINGS);
+                    // A pending camera request can resolve after the visitor has entered AR.
+                    if (window.mineShrine && window.mineShrine.cameraBusy) {
+                        stream.getTracks().forEach(track => track.stop());
+                        return;
+                    }
                     window.webcamStream = stream;
                     const video = document.querySelector("#webcam-video");
                     video.srcObject = stream;
@@ -266,6 +277,7 @@
                 } catch (error) {
                     if (window.webcamStream) StopWebcam();
                     console.error("Webcam failed to start", error);
+                    if (softFail || (window.mineShrine && window.mineShrine.cameraBusy)) return; // The visitor can still finish the story if AR kept the camera.
                     ShowError("相機啟動失敗，請確認權限並關閉其他使用相機的程式，再重新整理。");
                     if (window.unityInstance) window.unityInstance.SendMessage("ARCamera", "OnStartWebcamFail");
                 }
