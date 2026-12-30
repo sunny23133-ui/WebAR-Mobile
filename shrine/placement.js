@@ -149,9 +149,9 @@
         if (android) google(t,true);
         else panel("未能開啟平面放置。請確認連線及相機權限，再使用 Safari 或 Chrome 重試。也可回到遊戲繼續觀賞。");
     }
-    async function open() {
+    async function open(sunlight) {
         if (task) return;
-        const t=task={ctrl:new AbortController()};
+        const t=task={ctrl:new AbortController(),sunlight};
         root.hidden=false;
         panel("正在準備神社模型…");
         try {
@@ -167,7 +167,7 @@
                 else panel("此瀏覽器無法偵測平面。請在支援 AR 的手機以 Safari 或 Chrome 開啟遊戲，或留在自由觀賞模式。");
                 return;
             }
-            t.api=await import("./plane.js?v=1");
+            t.api=await import("./plane.js?v=2");
             if (task!==t) return;
             t.parts=await t.api.loadShrine(url("shrine.glb"),t.ctrl.signal);
             if (task!==t) {dispose(t);return;}
@@ -195,7 +195,7 @@
                 if (t.failed && android) {dispose(t);handBackCamera();google(t,true);}
                 else close();
             },{once:true});
-            await t.api.runSession(session,t.parts,{surface,gestures,confirm,again,status,error:e=>fail(t,e)},t.ctrl.signal);
+            await t.api.runSession(session,t.parts,{surface,gestures,confirm,again,status,error:e=>fail(t,e)},t.ctrl.signal,t.sunlight);
             t.parts=null;
         } catch(e) {fail(t,e);}
     });

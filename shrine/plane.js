@@ -29,7 +29,8 @@ export async function loadShrine(url, signal) {
     }));
 }
 
-export function renderer(gl, parts) {
+export function renderer(gl, parts, sunlight) {
+    const dusk = sunlight instanceof Uint8Array && sunlight.byteLength === 896 * 512;
     const program = gl.createProgram();
     function shader(type, source) {
         const s = gl.createShader(type);
@@ -45,25 +46,72 @@ export function renderer(gl, parts) {
         layout(location=2) in vec2 tex;
         uniform mat4 model,view,projection;
         out vec2 uv;
-        out vec3 n;
+        out vec3 n, localPoint;
+        uniform int mode;
+        uniform bool dusk;
+        vec3 toShrine(vec3 v){
+            return vec3(-v.x-v.z,v.y*1.41421356,v.z-v.x)*.70710678;
+        }
         void main(){
-            gl_Position=projection * view * model * vec4(p,1.);
+            vec4 pos=view*model*vec4(p,1.);
+            if(mode==4)pos.xy+=tex*length(model[0].xyz)*(1.12/71.6);
+            gl_Position=projection*pos;
             uv=tex;
-            n=mat3(model)*normal;
+            localPoint=toShrine(p)*71.6+vec3(-.020,-.289,.022);
+            n=dusk?toShrine(normal):mat3(model)*normal;
         }`);
     shader(gl.FRAGMENT_SHADER, `#version 300 es
         precision highp float;
+        precision highp int;
         in vec2 uv;
-        in vec3 n;
-        uniform sampler2D paint;
+        in vec3 n, localPoint;
+        uniform sampler2D paint,heightField;
+        uniform bool dusk;
         uniform int mode;
         out vec4 pixel;
+        float lamp(vec3 d,vec3 n){
+            float r2=dot(d,d);
+            float facing=max(0.,dot(n,d)*inversesqrt(.016+r2));
+            return (.34+facing)*2.58/(.81+r2*r2*.18);
+        }
         void main(){
-            if(mode==0 || mode==1){
+            if(mode==4){
+                float r=dot(uv,uv);
+                float core=exp2(-96.*r),halo=exp2(-6.8*r)*max(0.,1.-r);
+                float a=clamp(core+.55*halo,0.,1.);
+                pixel=vec4(mix(vec3(1.,.43,.09),vec3(1.,.91,.55),core),a);
+            }else if(mode==0 || mode==1){
                 vec3 normal=normalize(n);
-                float sun=max(0.,dot(normal,normalize(vec3(.38,1.,.57))));
-                vec3 light=vec3(.80,.79,.78)+.10*normal.y+sun*vec3(.28,.265,.24);
-                vec3 color=texture(paint,uv).rgb*light;
+                vec3 base=texture(paint,uv).rgb;
+                vec3 color;
+                if(!dusk){
+                    float sun=max(0.,dot(normal,normalize(vec3(.38,1.,.57))));
+                    color=base*(vec3(.80,.79,.78)+.10*normal.y+sun*vec3(.28,.265,.24));
+                }else{
+                    // Only the shrine sees the late light. Work in the same local
+                    // frame as the Unity prefab, including the mirrored GLB axis.
+                    vec3 p=localPoint;
+                    float sky=clamp(.53+.47*normal.y,0.,1.);
+                    float eaves=(1.-smoothstep(2.78,4.10,abs(p.z+2.60)))*(1.-smoothstep(4.7,7.3,p.y));
+                    vec3 ambient=mix(vec3(.19,.118,.105),vec3(.205,.349,.665),sky)*(1.-.30*eaves);
+                    float sun=max(0.,dot(normal,vec3(.803,.528,-.280)));
+                    vec2 proj=(p.zx+vec2(.53,-1.52)*p.y+20.)/vec2(44.,26.);
+                    vec2 offset=vec2(.78/896.,.78/512.);
+                    vec4 depth=vec4(texture(heightField,proj+offset).r,texture(heightField,proj-offset).r,
+                                    texture(heightField,proj+vec2(offset.x,-offset.y)).r,
+                                    texture(heightField,proj-vec2(offset.x,-offset.y)).r);
+                    float lit=1.-dot(smoothstep(.08,.225,depth*11.-p.y),vec4(.25));
+                    vec3 light=ambient+lit*(1.57*sun+.063+.12*max(normal.y,0.))*vec3(1.,.54,.229);
+                    vec3 a=p.z< -4.6 ? vec3(-2.285,4.679,-11.841):
+                           (p.z<9.5 ? vec3(-2.285,3.802,2.570):vec3(-1.356,2.338,16.048));
+                    vec3 b=p.z<9.5 ? vec3(2.282,a.yz):vec3(2.562,1.699,17.591);
+                    vec3 door=vec3(0.,5.27,-13.78)-p;
+                    float pool=lamp(a-p,normal)+lamp(b-p,normal)+1.56*exp2(-.41*dot(door,door));
+                    vec3 linear=pow(base,vec3(2.2))*(light+pool*vec3(1.,.399,.092));
+                    float nearLamp=min(dot(a-p,a-p),dot(b-p,b-p));
+                    linear+=vec3(.27,.073,.014)*exp2(-5.2*nearLamp);
+                    color=pow(linear/(1.+.29*linear),vec3(1./2.2));
+                }
                 if(mode==1) color=mix(color,vec3(.98,.80,.40),.12);
                 pixel=vec4(color,1.);
             }else{
@@ -89,6 +137,31 @@ export function renderer(gl, parts) {
         bind(gl.ARRAY_BUFFER,data);
         gl.vertexAttribPointer(num,cols,gl.FLOAT,false,0,0);
         gl.enableVertexAttribArray(num);
+    }
+    gl.uniform1i(loc('dusk'),dusk?1:0);
+    gl.uniform1i(loc('heightField'),1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,dusk?896:1,dusk?512:1,0,gl.RED,gl.UNSIGNED_BYTE,dusk?sunlight:new Uint8Array([0]));
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+    let flames;
+    if(dusk){
+        const positions=[],coords=[];
+        for(const [x,y,z] of [[-2.285,4.679,-11.841],[2.282,4.679,-11.841],
+            [-2.285,3.802,2.570],[2.282,3.802,2.570],[-1.356,2.338,16.048],[2.562,1.699,17.591]]){
+            const u=-(x+.020)/71.6,w=(z-.022)/71.6;
+            for(const [s,t] of [[-1,-1],[1,-1],[-1,1],[-1,1],[1,-1],[1,1]]){
+                positions.push((u-w)*Math.SQRT1_2,(y+.289)/71.6,(u+w)*Math.SQRT1_2);
+                coords.push(s,t);
+            }
+        }
+        flames=gl.createVertexArray();
+        gl.bindVertexArray(flames);
+        attr(0,3,new Float32Array(positions));
+        attr(2,2,new Float32Array(coords));
     }
     const objects = parts.map(part => {
         const vao = gl.createVertexArray();
@@ -126,6 +199,15 @@ export function renderer(gl, parts) {
             gl.bindVertexArray(item.vao);
             gl.bindTexture(gl.TEXTURE_2D,item.texture);
             gl.drawElements(gl.TRIANGLES,item.count,gl.UNSIGNED_INT,0);
+        }
+        if(flames){
+            gl.uniform1i(mode,4);
+            gl.enable(gl.BLEND);
+            gl.depthMask(false);
+            gl.bindVertexArray(flames);
+            gl.drawArrays(gl.TRIANGLES,0,36);
+            gl.depthMask(true);
+            gl.disable(gl.BLEND);
         }
     };
 }
@@ -231,7 +313,7 @@ export class Placement {
 }
 
 // Called immediately from a user gesture. The caller hands back the camera on every exit.
-export async function runSession(session, parts, ui, signal) {
+export async function runSession(session, parts, ui, signal, sunlight) {
     const stage = new Placement();
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2',{alpha:true,antialias:true,xrCompatible:true,depth:true});
@@ -259,7 +341,7 @@ export async function runSession(session, parts, ui, signal) {
     if (signal.aborted) return;
     source = await session.requestHitTestSource({space:viewer,entityTypes:["plane"]});
     if (signal.aborted) {source.cancel(); return;}
-    const draw = renderer(gl,parts);
+    const draw = renderer(gl,parts,sunlight);
     for (const obj of parts) obj.bitmap.close();
     parts = null;
     const show = state => ui.status(state);
