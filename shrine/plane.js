@@ -112,7 +112,8 @@ export function renderer(gl, parts, sunlight) {
                     linear+=vec3(.27,.073,.014)*exp2(-5.2*nearLamp);
                     color=pow(linear/(1.+.29*linear),vec3(1./2.2));
                 }
-                if(mode==1) color=mix(color,vec3(.98,.80,.40),.12);
+                // Keep the gold placement outline, without tinting the dusk materials.
+                if(mode==1 && !dusk) color=mix(color,vec3(.98,.80,.40),.12);
                 pixel=vec4(color,1.);
             }else{
                 vec2 d=abs(uv-.5)*vec2(.60,.22)-vec2(.276,.085);

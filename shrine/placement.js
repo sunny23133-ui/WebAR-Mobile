@@ -109,10 +109,15 @@
         start.hidden=native.hidden=true;
         back.textContent="回到自由觀賞";
     }
+    // Native viewers cannot use the WebXR shader. Only load the matching bake
+    // when Unity supplies the dusk map. WebXR always shades the original GLB.
+    const nativeModel = (t, extension) =>
+        url((t.sunlight instanceof Uint8Array && t.sunlight.byteLength === 896*512
+            ? "shrine-dusk." : "shrine.") + extension);
     function google(t, failed) {
         panel((failed ? "網頁暫時無法使用平面偵測，可改用系統檢視器。" : "")+
               "在檢視器選擇 AR，對準桌面或地面，依畫面提示放置。結束後按返回鍵。");
-        const file=encodeURIComponent(url("shrine.glb"));
+        const file=encodeURIComponent(nativeModel(t,"glb"));
         const fallback=encodeURIComponent(location.href.split("#")[0]+"#shrine-view");
         native.href="intent://arvr.google.com/scene-viewer/1.0?file="+file+
             "&mode=ar_preferred&enable_vertical_placement=false&resizable=true"+
@@ -123,9 +128,22 @@
     }
     async function quickLook(t) {
         // A typed blob also works when the static host serves USDZ as octet-stream.
-        const result=await fetch(url("shrine.usdz"),{signal:t.ctrl.signal});
-        if (!result.ok) throw new Error("USDZ HTTP "+result.status);
-        const blob=await result.blob();
+        const load=async path=>{
+            const result=await fetch(path,{signal:t.ctrl.signal});
+            if (!result.ok) throw new Error("USDZ HTTP "+result.status);
+            const model=await result.blob();
+            const tag=new DataView(await model.slice(0,4).arrayBuffer());
+            if (tag.getUint32(0,true)!==0x04034b50) throw new Error("Invalid shrine USDZ");
+            return model;
+        };
+        const path=nativeModel(t,"usdz");
+        let blob;
+        try {blob=await load(path);}
+        catch(e) {
+            if (task!==t || t.ctrl.signal.aborted) return;
+            if (path===url("shrine.usdz")) throw e;
+            blob=await load(url("shrine.usdz"));
+        }
         if (task!==t) return;
         t.objectUrl=URL.createObjectURL(blob.slice(0,blob.size,"model/vnd.usdz+zip"));
         panel("選擇「AR」，對準桌面或地面，緩慢移動手機。神社出現後可繞著看，按關閉回到遊戲。");
@@ -167,7 +185,7 @@
                 else panel("此瀏覽器無法偵測平面。請在支援 AR 的手機以 Safari 或 Chrome 開啟遊戲，或留在自由觀賞模式。");
                 return;
             }
-            t.api=await import("./plane.js?v=2");
+            t.api=await import("./plane.js?v=3");
             if (task!==t) return;
             t.parts=await t.api.loadShrine(url("shrine.glb"),t.ctrl.signal);
             if (task!==t) {dispose(t);return;}
